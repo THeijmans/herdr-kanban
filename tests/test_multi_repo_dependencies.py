@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import pytest
 
+from herdr_kanban import state
 from herdr_kanban.engine import KanbanEngine, KanbanError
 from herdr_kanban.model import (
     Column,
@@ -118,3 +119,14 @@ def test_a_cycle_through_two_repositories_is_refused() -> None:
     with pytest.raises(KanbanError, match="app#1|web#1"):
         engine._reject_dependency_cycle(tickets, web, ["app#1"], [])
     engine._reject_dependency_cycle(tickets, web, [], [])
+
+
+def test_the_cache_is_not_the_file_older_versions_read(tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:
+    # They read every cached dependency as a number, and fail on "app#10".
+    monkeypatch.setenv("HERDR_KANBAN_CACHE_DIR", str(tmp_path))
+    older = tmp_path / "board-org-1.json"
+    older.write_text('{"fetched_at": 1, "tickets": []}')
+    state.save_board_cache("slug", 1, [{"depends_on": ["app#10"]}], project_owner="org")
+    assert older.read_text() == '{"fetched_at": 1, "tickets": []}'
+    state.invalidate_board_cache("slug", 1, project_owner="org")
+    assert list(tmp_path.glob("*.json")) == []
